@@ -590,7 +590,8 @@ const app = new Hono()
             // Placeholders set up for this person's (verified) email: their tasks are now theirs
             await claimPlaceholders(user.$id);
 
-            return c.json({ data: workspace });
+            // As every other read: a viewer is not shown the link that joins people with edit rights
+            return c.json({ data: forRole(workspace, joinRole) });
         }
     );
 

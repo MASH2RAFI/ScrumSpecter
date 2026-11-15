@@ -38,6 +38,8 @@ function makeQueryClient() {
       mutations: {
         // Retrying a create after a lost response could insert it twice
         retry: false,
+        // With no connection a change fails at once (and says so) instead of waiting, unseen, to be sent later
+        networkMode: "always",
       },
     },
   })

@@ -1,4 +1,5 @@
 // Browser copy of fetched data (TanStack Query, persisted to localStorage)
+import { forgetOfflineCopy } from "./offline";
 
 export const CACHE_STORAGE_KEY = "scrumspecter-cache";
 
@@ -53,4 +54,6 @@ export const clearPersistedCache = () => {
     } catch {
         // Storage unavailable (private mode, blocked): nothing was persisted
     }
+    // The pages and files kept for offline use go the same way (callers about to leave the page wait for it)
+    void forgetOfflineCopy();
 };

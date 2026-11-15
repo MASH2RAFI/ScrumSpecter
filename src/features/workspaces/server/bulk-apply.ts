@@ -88,6 +88,37 @@ export const newWorkspaceContext = (me: string, user: { name: string; email: str
 type Step<K extends Planned["kind"]> = Extract<Planned, { kind: K }>;
 export const ofKind = <K extends Planned["kind"]>(plan: Planned[], kind: K) => plan.filter((step): step is Step<K> => step.kind === kind);
 
+// The "update task" lines. A routine task moved to another day: its old day is not made again (see skipRoutineDays).
+// Lines that change the same things (move these ten tasks to Friday) are one UPDATE; a script that names a task twice
+// is run line by line instead, so the later line still wins.
+const writeTaskUpdates = async (tx: Tx, workspaceId: string, steps: Step<"taskUpdate">[]) => {
+    if (!steps.length) return;
+    const ids = steps.map((step) => step.id);
+    const own = and(inArray(tasks.id, ids), eq(tasks.workspaceId, workspaceId));
+    const before = new Map((await tx.select({ id: tasks.id, routineId: tasks.routineId, dueDate: tasks.dueDate }).from(tasks).where(own)).map((row) => [row.id, row]));
+    const left: { routineId: string | null; dueDate: Date | null }[] = [];
+    for (const step of steps) {
+        const row = before.get(step.id);
+        if (!row || step.set.dueDate === undefined) continue;
+        if (step.set.dueDate?.getTime() !== row.dueDate?.getTime()) left.push(row);
+        before.set(step.id, { ...row, dueDate: step.set.dueDate });
+    }
+    await skipRoutineDays(left, tx);
+
+    if (new Set(ids).size < ids.length) {
+        for (const step of steps) await tx.update(tasks).set(step.set).where(and(eq(tasks.id, step.id), eq(tasks.workspaceId, workspaceId)));
+        return;
+    }
+    const groups = new Map<string, { set: Step<"taskUpdate">["set"]; ids: string[] }>();
+    for (const step of steps) {
+        const key = JSON.stringify(step.set);
+        groups.set(key, { set: step.set, ids: [...(groups.get(key)?.ids ?? []), step.id] });
+    }
+    for (const group of groups.values()) {
+        await tx.update(tasks).set(group.set).where(and(inArray(tasks.id, group.ids), eq(tasks.workspaceId, workspaceId)));
+    }
+};
+
 // Writes a checked plan inside the caller's transaction (bulk setup also creates the workspace
 // in the same one). Order: projects, placeholders, adds, updates, then removes. Requested tasks
 // (change requests) are left to the caller. Returns the removed tasks, for Undo.
@@ -97,8 +128,10 @@ export const writePlan = async (tx: Tx, workspaceId: string, plan: Planned[]) =>
     await assertRoom("routines", workspaceId, adding.routine ?? 0, tx);
     await assertRoom("tasks", workspaceId, adding.task ?? 0, tx);
     await assertRoom("members", workspaceId, adding.placeholder ?? 0, tx);
-    for (const step of ofKind(plan, "project")) {
-        await tx.insert(projects).values({
+    // One insert each: every query is a round trip to the database, and a script can have hundreds of lines
+    const projectSteps = ofKind(plan, "project");
+    if (projectSteps.length) {
+        await tx.insert(projects).values(projectSteps.map((step) => ({
             id: step.id,
             name: step.name,
             workspaceId,
@@ -106,18 +139,19 @@ export const writePlan = async (tx: Tx, workspaceId: string, plan: Planned[]) =>
             currentSprintStartDate: step.start,
             currentSprintEndDate: step.end,
             sprintDuration: step.start && step.end ? sprintDays(step.start, step.end) : null,
-        });
+        })));
     }
 
-    for (const step of ofKind(plan, "placeholder")) {
-        await tx.insert(members).values({
+    const placeholderSteps = ofKind(plan, "placeholder");
+    if (placeholderSteps.length) {
+        await tx.insert(members).values(placeholderSteps.map((step) => ({
             id: step.id,
             workspaceId,
             userId: null,
             role: MemberRole.ASSIGNEE,
             placeholderName: step.name,
             placeholderEmail: step.email,
-        });
+        })));
     }
 
     // New tasks go to the end of their column, in script order
@@ -152,40 +186,36 @@ export const writePlan = async (tx: Tx, workspaceId: string, plan: Planned[]) =>
         }));
     }
 
-    for (const step of plan) {
-        if (step.kind === "routine") {
-            await tx.insert(routines).values({
-                id: step.id,
-                name: step.name,
-                description: step.description,
-                workspaceId,
-                projectId: step.projectId,
-                assigneeIds: step.assigneeIds,
-                weekdays: step.weekdays,
-                startTime: step.startTime,
-                timeZone: step.timeZone,
-                durationMinutes: step.durationMinutes,
-                storyPoints: step.storyPoints,
-                showInTable: step.showInTable,
-                showInKanban: step.showInKanban,
-                showInCalendar: step.showInCalendar,
-            });
-        } else if (step.kind === "holiday") {
-            await tx.insert(workspaceHolidays)
-                .values({ workspaceId, date: step.date, name: step.name, kind: "custom" })
-                .onConflictDoNothing();
-        }
+    const routineSteps = ofKind(plan, "routine");
+    if (routineSteps.length) {
+        await tx.insert(routines).values(routineSteps.map((step) => ({
+            id: step.id,
+            name: step.name,
+            description: step.description,
+            workspaceId,
+            projectId: step.projectId,
+            assigneeIds: step.assigneeIds,
+            weekdays: step.weekdays,
+            startTime: step.startTime,
+            timeZone: step.timeZone,
+            durationMinutes: step.durationMinutes,
+            storyPoints: step.storyPoints,
+            showInTable: step.showInTable,
+            showInKanban: step.showInKanban,
+            showInCalendar: step.showInCalendar,
+        })));
+    }
+    const holidaySteps = ofKind(plan, "holiday");
+    if (holidaySteps.length) {
+        await tx.insert(workspaceHolidays)
+            .values(holidaySteps.map((step) => ({ workspaceId, date: step.date, name: step.name, kind: "custom" as const })))
+            .onConflictDoNothing();
     }
 
+    await writeTaskUpdates(tx, workspaceId, ofKind(plan, "taskUpdate"));
+
     for (const step of plan) {
-        if (step.kind === "taskUpdate") {
-            // A routine task moved to another day: its old day is not made again (see skipRoutineDays)
-            if (step.set.dueDate !== undefined) {
-                const [before] = await tx.select({ routineId: tasks.routineId, dueDate: tasks.dueDate }).from(tasks).where(and(eq(tasks.id, step.id), eq(tasks.workspaceId, workspaceId)));
-                if (before && step.set.dueDate?.getTime() !== before.dueDate?.getTime()) await skipRoutineDays([before], tx);
-            }
-            await tx.update(tasks).set(step.set).where(and(eq(tasks.id, step.id), eq(tasks.workspaceId, workspaceId)));
-        } else if (step.kind === "routineUpdate") {
+        if (step.kind === "routineUpdate") {
             await tx.update(routines).set(step.set).where(and(eq(routines.id, step.id), eq(routines.workspaceId, workspaceId)));
         } else if (step.kind === "projectUpdate") {
             await tx.update(projects).set(step.set).where(and(eq(projects.id, step.id), eq(projects.workspaceId, workspaceId)));
@@ -198,23 +228,27 @@ export const writePlan = async (tx: Tx, workspaceId: string, plan: Planned[]) =>
         : [];
     // Removed routine tasks are not made again either
     await skipRoutineDays(removed, tx);
-    for (const step of plan) {
-        if (step.kind === "routineRemove") {
-            // Tasks it already created are kept (routine_id is set to null)
-            await tx.delete(routines).where(and(eq(routines.id, step.id), eq(routines.workspaceId, workspaceId)));
-        } else if (step.kind === "projectRemove") {
-            // Its tasks go with it (ON DELETE CASCADE)
-            await tx.delete(projects).where(and(eq(projects.id, step.id), eq(projects.workspaceId, workspaceId)));
-        } else if (step.kind === "holidayRemove") {
-            await tx.delete(workspaceHolidays).where(and(
-                eq(workspaceHolidays.workspaceId, workspaceId),
-                eq(workspaceHolidays.date, step.date),
-                eq(workspaceHolidays.kind, "custom"),
-            ));
-        } else if (step.kind === "placeholderRemove") {
-            await removeAssignee(tx, step.id, step.fallbackId);
-            await tx.delete(members).where(and(eq(members.id, step.id), eq(members.workspaceId, workspaceId), isNull(members.userId)));
-        }
+    const routineRemoveIds = ofKind(plan, "routineRemove").map((step) => step.id);
+    if (routineRemoveIds.length) {
+        // Tasks it already created are kept (routine_id is set to null)
+        await tx.delete(routines).where(and(inArray(routines.id, routineRemoveIds), eq(routines.workspaceId, workspaceId)));
+    }
+    const projectRemoveIds = ofKind(plan, "projectRemove").map((step) => step.id);
+    if (projectRemoveIds.length) {
+        // Their tasks go with them (ON DELETE CASCADE)
+        await tx.delete(projects).where(and(inArray(projects.id, projectRemoveIds), eq(projects.workspaceId, workspaceId)));
+    }
+    const holidayRemoveDates = ofKind(plan, "holidayRemove").map((step) => step.date);
+    if (holidayRemoveDates.length) {
+        await tx.delete(workspaceHolidays).where(and(
+            eq(workspaceHolidays.workspaceId, workspaceId),
+            inArray(workspaceHolidays.date, holidayRemoveDates),
+            eq(workspaceHolidays.kind, "custom"),
+        ));
+    }
+    for (const step of ofKind(plan, "placeholderRemove")) {
+        await removeAssignee(tx, step.id, step.fallbackId);
+        await tx.delete(members).where(and(eq(members.id, step.id), eq(members.workspaceId, workspaceId), isNull(members.userId)));
     }
 
     // Snapshots in the shape /api/tasks/restore takes back

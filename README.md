@@ -223,7 +223,8 @@
   - keyboard shortcuts (press `?` to see them);
   - dark mode;
   - keyboard-only use: dialogs keep focus inside and hand it back, Kanban cards move with Space and the arrow keys, calendar tasks open with Enter; charts have text tables for screen readers;
-  - works on phones and can be installed as an app.
+  - works on phones and can be installed as an app;
+  - opens with no connection, view only: pages you have visited and the data last shown stay on the device (up to 7 days) and a "You're offline" bar says so. Production builds only. Signing out, deleting the account, or an expired session deletes it. The code is `public/sw.js`, `src/lib/offline.ts` and `src/components/offline-support.tsx`; bump `CACHE` in `sw.js` if the page format changes.
 
 </details>
 

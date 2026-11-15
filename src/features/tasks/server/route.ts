@@ -5,7 +5,7 @@ import { and, desc, eq, inArray, max, ne, sql } from "drizzle-orm";
 import { sessionMiddleware } from "@/lib/session-middleware";
 import { db } from "@/lib/db";
 import { findById } from "@/lib/db/find-by-id";
-import { findForeignReference, sameProjectTasks } from "@/lib/db/workspace-refs";
+import { findForeignReference, findForeignReferences, sameProjectTasks } from "@/lib/db/workspace-refs";
 import { members, projects, routines, tasks, users } from "@/lib/db/schema";
 import { toDoc } from "@/lib/db/types";
 import { canEditDescription, canEditWork, canReview, canSetStatus } from "@/features/members/permissions";
@@ -444,11 +444,9 @@ const app = new Hono()
             if (member instanceof Response) {
                 return member;
             }
-            for (const snapshot of snapshots) {
-                const foreignReference = await findForeignReference(workspaceId, { projectId: snapshot.projectId, assigneeIds: snapshot.assigneeIds });
-                if (foreignReference) {
-                    return c.json({ error: foreignReference }, 400);
-                }
+            const foreignReference = await findForeignReferences(workspaceId, snapshots);
+            if (foreignReference) {
+                return c.json({ error: foreignReference }, 400);
             }
 
             // A routine deleted meanwhile (or from another workspace) can't be pointed at

@@ -38,7 +38,11 @@ test.beforeAll(async ({ baseURL }) => {
 test("the viewer link joins as a viewer; only admins reset it", async ({ baseURL }) => {
     const full = await json(await admin.api.get(`/api/workspaces/${workspace.$id}`));
     expect(full.viewerInviteCode).toBeTruthy();
-    expect((await viewer.api.post(`/api/workspaces/${workspace.$id}/join`, { data: { code: full.viewerInviteCode } })).status()).toBe(200);
+    expect(full.inviteCode).toBeTruthy();
+    const joined = await viewer.api.post(`/api/workspaces/${workspace.$id}/join`, { data: { code: full.viewerInviteCode } });
+    expect(joined.status()).toBe(200);
+    // Joining read-only must not hand over the link that joins people with edit rights
+    expect((await json(joined)).inviteCode).toBe("");
     const me = (await getMembers(admin.api, workspace.$id)).find((member) => member.name === viewer.name)!;
     expect(me.role).toBe("VIEWER");
     ids.viewer = me.$id;

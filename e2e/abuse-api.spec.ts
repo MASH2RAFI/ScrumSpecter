@@ -142,6 +142,28 @@ test("invalid dates and numbers are a 400, not a database error", async () => {
     expect((await admin.api.post("/api/tasks/restore", { data: { tasks: [{ ...snapshot, startAt: "yesterday" }] } })).status()).toBe(400);
 });
 
+test("restoring 200 tasks checks their projects and assignees once, and still catches one bad reference", async () => {
+    // A restore (the undo of a bulk delete) is one request: its checks must not cost a database round trip per task
+    const snapshot = (index: number, fields: Record<string, unknown> = {}) =>
+        ({ $id: `restore-many-${index}`, name: `Restored ${index}`, status: "TODO", workspaceId, projectId, assigneeIds: [memberId], position: 1000 + index, ...fields });
+    const restore = (tasks: unknown[]) => admin.api.post("/api/tasks/restore", { data: { tasks } });
+
+    // One bad reference among 200 is found, and nothing is restored
+    const badProject = await restore(Array.from({ length: 200 }, (_, i) => snapshot(i, i === 199 ? { projectId: "no-such-project" } : {})));
+    expect(badProject.status()).toBe(400);
+    expect(await badProject.text()).toContain("Project not found in the workspace");
+    const badAssignee = await restore(Array.from({ length: 200 }, (_, i) => snapshot(i, i === 150 ? { assigneeIds: ["no-such-member"] } : {})));
+    expect(badAssignee.status()).toBe(400);
+    expect(await badAssignee.text()).toContain("Assignee not found in the workspace");
+
+    const started = Date.now();
+    const ok = await restore(Array.from({ length: 200 }, (_, i) => snapshot(i)));
+    expect(ok.status(), await ok.text()).toBe(200);
+    expect((await ok.json()).data.restored).toBe(200);
+    // On the live database every query costs about half a second, so a loop of 400 of them would take minutes
+    expect(Date.now() - started).toBeLessThan(10_000);
+});
+
 test("volume caps: workspaces per account, projects per workspace", async ({ baseURL }) => {
     test.setTimeout(120_000);
     const hoarder = await registerUser(baseURL!, "Hoarder");

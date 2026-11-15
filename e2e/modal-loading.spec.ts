@@ -8,8 +8,9 @@ test("a modal whose code is slow to arrive shows a loading outline, then the mod
     const user = await registerUser(baseURL!, "Slow Sue");
     const workspace = await createWorkspace(user.api, "Slow WS");
     await createProject(user.api, workspace.$id, "Slow project");
-    // A phone: nothing is fetched ahead for later (lazy-parts.tsx), so the first open really fetches
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    // A phone: nothing is fetched ahead for later (lazy-parts.tsx), so the first open really fetches. No service worker: it would answer
+    // the scripts itself, out of reach of the page.route delay below
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
     const errors = watchConsole(page);
     await signInBrowser(page, user, baseURL!);
     await page.goto(`/workspaces/${workspace.$id}/tasks`, { timeout: 90_000 });
@@ -33,7 +34,7 @@ test("a modal whose code cannot be fetched shows a message, not the error screen
     const user = await registerUser(baseURL!, "Offline Ola");
     const workspace = await createWorkspace(user.api, "Offline WS");
     await createProject(user.api, workspace.$id, "Offline project");
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
     await signInBrowser(page, user, baseURL!);
     await page.goto(`/workspaces/${workspace.$id}/tasks`, { timeout: 90_000 });
     await expect(page.getByRole("button", { name: "New", exact: true })).toBeVisible({ timeout: 30_000 });
@@ -55,7 +56,7 @@ test("a modal whose code never arrives shows the message after a while, and the 
     const user = await registerUser(baseURL!, "Stalled Stu");
     const workspace = await createWorkspace(user.api, "Stalled WS");
     await createProject(user.api, workspace.$id, "Stalled project");
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
     await signInBrowser(page, user, baseURL!);
     await page.goto(`/workspaces/${workspace.$id}/tasks`, { timeout: 90_000 });
     await expect(page.getByRole("button", { name: "New", exact: true })).toBeVisible({ timeout: 30_000 });

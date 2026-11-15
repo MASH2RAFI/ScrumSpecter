@@ -3,6 +3,7 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import { toast } from "sonner";
 
 import { ApiError } from "@/lib/api-error";
+import { forgetOfflineCopy } from "@/lib/offline";
 import { stopPersistingCache } from "@/lib/query-cache";
 import { resumeVersionChecks, stopVersionChecks } from "@/features/workspaces/hooks/use-data-versions";
 import { client } from "@/lib/rpc";
@@ -90,8 +91,9 @@ export const useDeleteAccount = () =>
             stopVersionChecks();
             return unwrap(await client.api.account.$delete({ json }));
         },
-        onSuccess: () => {
+        onSuccess: async () => {
             stopPersistingCache();
+            await forgetOfflineCopy();
             window.location.replace("/about");
         },
         onError: (error) => {

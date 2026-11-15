@@ -122,7 +122,8 @@ export const generateRoutineTasks = async (filter?: SQL) => {
     const nextPosition = new Map(positions.map((row) => [positionKey(row.projectId, row.workspaceId), (row.position ?? 0) + 1000]));
 
     // Days someone deleted or moved away (only today onwards matters: the generator never looks back)
-    const skipped = new Set((await db.select().from(routineSkips).where(gte(routineSkips.date, isoDate(now))))
+    const skipped = new Set((await db.select().from(routineSkips)
+        .where(and(gte(routineSkips.date, isoDate(now)), inArray(routineSkips.routineId, active.map((routine) => routine.id)))))
         .map((skip) => `${skip.routineId}:${skip.date}`));
 
     const rows = active.flatMap((routine) =>

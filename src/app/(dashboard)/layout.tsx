@@ -2,6 +2,7 @@ import { ClientOnly } from "@/components/client-only";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { DashboardSkeleton } from "@/components/page-skeletons";
 import { PrefetchOnIdle } from "@/components/lazy-parts";
+import { OfflineSupport } from "@/components/offline-support";
 import {
     CreateProjectModal, CreateTaskModal, CreateWorkspaceWithProjectModal, EditProjectModal, EditTaskModal,
     NotificationSettingsModal, RoutineModal, TaskPanel, WorkspacePanelModal,
@@ -29,6 +30,7 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
             <NotificationSettingsModal />
             <PreferencesSync />
             <PrefetchOnIdle />
+            <OfflineSupport />
             <DashboardShell>{children}</DashboardShell>
         </div>
         </AccountMotion>

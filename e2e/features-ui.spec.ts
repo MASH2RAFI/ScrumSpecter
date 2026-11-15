@@ -88,9 +88,10 @@ test("New workspace sits at the bottom of the workspace dropdown", async () => {
     const option = (await list.getByRole("option").last().boundingBox())!;
     const button = page.getByRole("button", { name: "New workspace" });
     const box = (await button.boundingBox())!;
-    const listBox = (await list.boundingBox())!;
+    // The middle of the space inside the list: a scrollbar (shown on some systems, as on CI) takes room from the right
+    const middle = await list.evaluate((element) => element.getBoundingClientRect().x + element.clientLeft + element.clientWidth / 2);
     expect(box.y).toBeGreaterThan(option.y);
-    expect(Math.abs(box.x + box.width / 2 - (listBox.x + listBox.width / 2))).toBeLessThan(4);
+    expect(Math.abs(box.x + box.width / 2 - middle)).toBeLessThan(4);
     await button.click();
     await expect(list).toBeHidden();
     await expect(page.getByRole("dialog").getByPlaceholder("Enter workspace name")).toBeVisible();
