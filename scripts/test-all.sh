@@ -2,6 +2,7 @@
 # Every check, one after another (the browser runs share ports, so never two at once):
 #   types        TypeScript
 #   lint         ESLint
+#   pi           the Pi scripts' shell tests (backups, uploads, disk alerts; fake Docker and Telegram)
 #   chromium     the end-to-end suite in Chromium (next dev)
 #   firefox      the same in Firefox
 #   webkit       the same in WebKit, Safari's engine (Docker; skipped without it)
@@ -31,10 +32,11 @@ skip() { printf "%-17s SKIP  %s\n" "$1" "$2" | tee -a "$OUT/summary.txt"; }
 
 docker_ok() { docker info > /dev/null 2>&1; }
 
-for stage in ${*:-types lint chromium firefox webkit production screens}; do
+for stage in ${*:-types lint pi chromium firefox webkit production screens}; do
     case $stage in
         types) run types npx tsc --noEmit ;;
         lint) run lint npm run lint ;;
+        pi) run pi sh -c 'sh scripts/pi/test-backup-offsite.sh && sh scripts/pi/test-backup-health.sh' ;;
         chromium) run chromium npx playwright test ;;
         firefox) run firefox env E2E_BROWSER=firefox npx playwright test ;;
         webkit) if docker_ok; then run webkit scripts/e2e-webkit.sh; else skip webkit "no Docker"; fi ;;

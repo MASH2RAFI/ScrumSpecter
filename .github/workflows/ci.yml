@@ -25,6 +25,8 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run lint
+      # The Pi's backup and alert scripts, with a fake Docker and Telegram
+      - run: sh scripts/pi/test-backup-offsite.sh && sh scripts/pi/test-backup-health.sh
       - run: npm run build
 
   # A new high-severity advisory turns this red, so it is seen, but it doesn't hold back the

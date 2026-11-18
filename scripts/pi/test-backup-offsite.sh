@@ -17,7 +17,16 @@ chmod +x "$T/bin/age"
 echo "fake-public-key" > "$T/backup-age.pub"
 echo "dump contents" > "$T/dump"
 
-export PATH="$T/bin:$PATH" SCRUMSPECTER_PI_DIR="$T" SENT="$T/sent"
+# Fake docker: pg_restore's text is $PGTEXT plus a comment and a \restrict key that differ every time, as in real life
+cat > "$T/docker" <<'SH'
+#!/bin/sh
+cat > /dev/null
+[ -n "${PGTEXT:-}" ] || exit 0
+printf '%s\n-- Dumped at %s\n\\restrict %s\n' "$PGTEXT" "$(date +%N)" "$(date +%N)"
+SH
+chmod +x "$T/docker"
+
+export PATH="$T/bin:$PATH" SCRUMSPECTER_PI_DIR="$T" SENT="$T/sent" DOCKER="$T/docker"
 fails=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $3, got $2)"; fails=$((fails + 1)); fi; }
 day_ago() { date -d "$1 days ago" +%F; }
@@ -45,6 +54,28 @@ check "FORCE uploads anyway" "$(uploads)" 2
 
 TELEGRAM_BACKUP_EVERY_DAYS=often run
 check "a bad setting fails" "$(grep -c 'failed' "$SENT")" 1
+
+# Smart upload: what the dump holds decides, the calendar only sets the longest quiet stretch
+rm -f "$T/telegram-backups.log" "$T/telegram-backup.fingerprint"
+PGTEXT=data-A run
+check "fingerprint: first backup uploads" "$(uploads)" 1
+check "  and remembers what it held" "$(wc -c < "$T/telegram-backup.fingerprint" | tr -d ' ')" 17
+
+printf '%s\t1/1\thash\tid\n' "$(day_ago 1)" > "$T/telegram-backups.log"
+PGTEXT=data-A run
+check "same data again, uploaded yesterday: skipped" "$(uploads)" 1
+check "  and says nothing changed" "$(grep -c 'nothing changed' "$T/out")" 1
+
+PGTEXT=data-B run
+check "the data changed since yesterday: uploads now" "$(uploads)" 2
+check "  and says why" "$(grep -c 'data changed' "$SENT")" 1
+
+printf '%s\t1/1\thash\tid\n' "$(day_ago 16)" > "$T/telegram-backups.log"
+PGTEXT=data-B run
+check "same data but 16 days: uploads (every 15)" "$(uploads)" 2
+
+PGTEXT=data-B TELEGRAM_BACKUP_EVERY_DAYS=30 run
+check "same data, 30-day setting, 16 days: skipped" "$(uploads)" 2
 
 [ "$fails" = 0 ] && echo "all passed"
 exit "$fails"

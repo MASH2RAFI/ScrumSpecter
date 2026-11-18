@@ -1,9 +1,11 @@
 #!/bin/sh
 # Sends a dump off the Pi: encrypted with age, posted to the private Telegram channel. Called at the
 # end of backup.sh every night with the dump it just wrote:  sh backup-offsite.sh /path/to/dump
-# It uploads only when the last upload is TELEGRAM_BACKUP_EVERY_DAYS old (default 15; set 30 in
-# telegram.env for monthly), and keeps trying every night until one succeeds. The nightly local dumps
-# are untouched. FORCE=1 uploads now.
+# It uploads when the data has changed since the last upload (a fingerprint of what the dump holds, not of the file:
+# every dump differs in its timestamps), and otherwise only when the last upload is TELEGRAM_BACKUP_EVERY_DAYS old
+# (default 15; set 30 in telegram.env for monthly). It keeps trying every night until one succeeds. Without a
+# fingerprint (Docker not answering) it falls back to the schedule alone. The nightly local dumps are untouched.
+# FORCE=1 uploads now.
 # Needs: curl, age, split, sha256sum. Only the age PUBLIC key is on the Pi (backup-age.pub);
 # the private key lives in your password manager, so a stolen Pi can't read old backups.
 # Every failure sends "❌ backup failed: <step>" through the same bot.
@@ -28,11 +30,32 @@ case "$EVERY" in ''|*[!0-9]*) fail "TELEGRAM_BACKUP_EVERY_DAYS must be a whole n
 last_upload() { [ -s "$LOG" ] && tail -n 1 "$LOG" | cut -f1 || true; }
 days_since() { echo $(( ( $(date +%s) - $(date -d "$1" +%s) ) / 86400 )); }
 
+# What the dump holds: pg_restore's text without comments and without the random \restrict key it adds to every copy.
+# The same data gives the same fingerprint, so a quiet night is not sent again, and any change is sent at once.
+DOCKER="${DOCKER:-docker}"
+FP_FILE="$DIR/telegram-backup.fingerprint"
+FP=""
+if [ -s "$DUMP" ]; then
+    FP=$($DOCKER exec -i scrumspecter-postgres pg_restore -f - < "$DUMP" 2>/dev/null | grep -vE '^--|^.(un)?restrict ' | sha256sum | cut -c1-16) || FP=""
+    # The fingerprint of nothing at all: pg_restore did not answer
+    [ "$FP" != e3b0c44298fc1c14 ] || FP=""
+fi
+SAVED_FP=$(cat "$FP_FILE" 2>/dev/null || true)
+
 LAST=$(last_upload)
 DUE=1
-if [ -n "$LAST" ] && [ "${FORCE:-0}" != 1 ] && [ "$(days_since "$LAST")" -lt "$EVERY" ]; then
-    DUE=0
-    echo "telegram upload skipped: last one $LAST, every $EVERY days"
+WHY="first backup"
+if [ -n "$LAST" ]; then
+    if [ "${FORCE:-0}" = 1 ]; then
+        WHY="forced"
+    elif [ -n "$FP" ] && [ "$FP" != "$SAVED_FP" ]; then
+        WHY="data changed"
+    elif [ "$(days_since "$LAST")" -ge "$EVERY" ]; then
+        WHY="$EVERY days since the last one"
+    else
+        DUE=0
+        echo "telegram upload skipped: last one $LAST, nothing changed since (every $EVERY days at the latest)"
+    fi
 fi
 
 if [ "$DUE" = 1 ]; then
@@ -62,7 +85,8 @@ for part in "$ENC".part*; do
     printf '%s\t%s/%s\t%s\t%s\n' "$DAY" "$N" "$PARTS" "$HASH" "$id" >> "$LINES"
 done
 cat "$LINES" >> "$LOG"
-tg_send "✅ scrumspecter: backup uploaded ($SIZE). Next one in $EVERY days." || true
+if [ -n "$FP" ]; then echo "$FP" > "$FP_FILE"; else rm -f "$FP_FILE"; fi
+tg_send "✅ scrumspecter: backup uploaded ($SIZE, $WHY). Next one when the data changes, or in $EVERY days." || true
 fi
 
 # A weekly sign of life on Sundays, so a silent bot still means the job is running
