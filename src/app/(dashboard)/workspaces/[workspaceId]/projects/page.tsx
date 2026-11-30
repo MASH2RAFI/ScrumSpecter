@@ -1,7 +1,4 @@
-import { getCurrent } from "@/features/auth/queries";
-import { getProjects } from "@/features/projects/queries";
-import { Project } from "@/features/projects/types";
-import { redirect } from "next/navigation";
+import { redirectIfSignedOut } from "@/features/auth/queries";
 import { ProjectsClient } from "./client";
 
 interface ProjectsPageProps {
@@ -10,13 +7,10 @@ interface ProjectsPageProps {
     }>;
 }
 
+// The projects load in the browser (saved on the device), so the page opens with the database down too
 export default async function ProjectsPage(props: ProjectsPageProps) {
     const params = await props.params;
-    const user = await getCurrent();
+    await redirectIfSignedOut();
 
-    if (!user) redirect("/sign-in");
-
-    const projects = await getProjects({ workspaceId: params.workspaceId });
-
-    return <ProjectsClient projects={projects as { documents: Project[]; total: number }} workspaceId={params.workspaceId} />;
+    return <ProjectsClient workspaceId={params.workspaceId} />;
 }

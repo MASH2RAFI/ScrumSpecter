@@ -3,18 +3,21 @@
 import {
   isServer,
   MutationCache,
+  QueryCache,
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/react-query'
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 
+import { reportQueryFailure, reportQuerySuccess } from '@/lib/server-status'
 import { isClientError } from '@/lib/api-error'
 import { CACHE_BUSTER, CACHE_MAX_AGE, CACHE_REFRESH_AFTER, CACHE_STORAGE_KEY, cacheStorage } from '@/lib/query-cache'
 import { checkAfterOwnChange } from '@/features/workspaces/hooks/use-data-versions'
 
 function makeQueryClient() {
   const queryClient: QueryClient = new QueryClient({
+    queryCache: new QueryCache({ onError: reportQueryFailure, onSuccess: reportQuerySuccess }),
     // Our own edits bump the workspace version too; check soon after, so anyone else's change
     // that landed with ours is picked up (see checkAfterOwnChange)
     mutationCache: new MutationCache({

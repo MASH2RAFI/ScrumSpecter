@@ -14,6 +14,9 @@ export const PageError = ({
             <p className="text-sm font-medium text-muted-foreground">
                 {message}
             </p>
+            <p className="mt-1 max-w-xs text-center text-xs text-muted-foreground">
+                If the server is down, a page you haven&apos;t opened on this device can&apos;t be shown yet. Try again shortly.
+            </p>
         </div>
     );
 };

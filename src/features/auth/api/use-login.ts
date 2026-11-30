@@ -18,7 +18,10 @@ export const useLogin = (next?: string | null) => {
 
     return useMutation<ResponseType, Error, RequestType>({
         mutationFn: async ({ json }) => {
-            const response = await client.api.auth.login["$post"]({ json });
+            // A server that is down, or no answer at all, is not "Login failed"
+            const down = "Can't reach the server right now. Try again shortly.";
+            const response = await client.api.auth.login["$post"]({ json }).catch(() => { throw new Error(down); });
+            if (response.status >= 500) throw new Error(down);
             if (!response.ok) {
                 const body = await response.json().catch(() => ({})) as { error?: string };
                 throw new Error(body.error === "Invalid credentials" ? "Wrong email or password" : body.error ?? "Login failed");

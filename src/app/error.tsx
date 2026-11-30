@@ -12,6 +12,9 @@ const ErrorPage = () => {
         <p className="text-sm text-muted-foreground">
             Something went wrong
         </p>
+        <p className="max-w-xs text-center text-xs text-muted-foreground">
+            If the server is down, a page you haven&apos;t opened on this device can&apos;t be shown yet. Try again shortly.
+        </p>
 
         <Button variant="secondary" size="sm">
             <Link href="/">

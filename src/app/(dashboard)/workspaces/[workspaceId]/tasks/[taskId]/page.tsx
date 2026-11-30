@@ -1,11 +1,8 @@
-import { getCurrent } from "@/features/auth/queries";
-import { redirect } from "next/navigation";
+import { redirectIfSignedOut } from "@/features/auth/queries";
 import { TaskIdClient } from "./client";
 
 const TaskIdPage = async () => {
-    const user = await getCurrent();
-
-    if (!user) redirect("/sign-in");
+    await redirectIfSignedOut();
 
     return (
         <TaskIdClient />

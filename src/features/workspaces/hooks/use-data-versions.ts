@@ -4,7 +4,9 @@ import { useEffect } from "react";
 import { useIsRestoring, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { resumeReading, stopReading } from "@/lib/batch-fetch";
+import { ApiError } from "@/lib/api-error";
 import { client } from "@/lib/rpc";
+import { reportQueryFailure, reportQuerySuccess } from "@/lib/server-status";
 import { VERSIONS_QUERY_KEY } from "@/lib/query-cache";
 
 type Versions = { workspaces: Record<string, number>; user: number; notifications: number };
@@ -16,6 +18,8 @@ const DETAIL_KEYS = ["task", "project", "workspace", "workspace-info"];
 
 const fetchVersions = async (): Promise<Versions | null> => {
     const response = await client.api.workspaces.versions.$get();
+    // A server error is thrown so the caller can say the server is down; 401 and the like mean nothing to report
+    if (response.status >= 500) throw new ApiError("Failed to check versions", response.status);
     if (!response.ok) return null;
     return (await response.json()).data;
 };
@@ -59,9 +63,11 @@ export const syncVersions = (queryClient: QueryClient, { force = false } = {}): 
 
 const compareVersions = async (queryClient: QueryClient) => {
     if (stopped) return;
-    const latest = await fetchVersions().catch(() => null);
+    // This check is the one request a page with fresh saved data still makes: it is what notices the server is down (or back)
+    const latest = await fetchVersions().catch((error) => { reportQueryFailure(error); return null; });
     // Signing out may have started while the request was away
     if (!latest || stopped) return;
+    reportQuerySuccess();
 
     const seen = queryClient.getQueryData<Versions>(VERSIONS_QUERY_KEY);
     queryClient.setQueryData(VERSIONS_QUERY_KEY, latest);

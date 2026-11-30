@@ -10,7 +10,8 @@ export const useCurrent = () => {
             const response = await client.api.auth.current.$get();
             if (!response.ok) {
                 // Signed out (or the session expired): drop any stored copy of the old data
-                if (response.status === 401) clearPersistedCache();
+                if (response.status !== 401) throw new Error("Could not check the session"); // server or database down: keep the saved copy
+                clearPersistedCache();
                 return null;
             }
             const { user } = await response.json();

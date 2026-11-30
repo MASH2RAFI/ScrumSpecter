@@ -57,7 +57,7 @@ test("the app opens with no connection, showing what was saved; signing out dele
     expect(await worker.evaluate(() => fetch("/api/health").then(() => "reached", () => "blocked"))).toBe("blocked");
     await page.reload();
     await expect(page.getByRole("main").getByText("Offline project").first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole("status").filter({ hasText: "You're offline" })).toBeVisible();
+    await expect(page.locator("[data-sonner-toast]").filter({ hasText: "You're offline" })).toBeVisible();
 
     // A page never visited says so, instead of the browser's error page
     await page.goto(`${home}/analytics`).catch(() => undefined);

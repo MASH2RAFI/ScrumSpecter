@@ -1,22 +1,22 @@
 "use client";
 
 import { NoProjectsState, ProjectCard } from "@/components/project-card";
+import { CardListSkeleton } from "@/components/page-skeletons";
 import { Button } from "@/components/ui/button";
 import { useCreateProjectModal } from "@/features/projects/hooks/use-create-project-modal";
+import { useGetProjects } from "@/features/projects/api/use-get-projects";
 import { Project } from "@/features/projects/types";
 import { usePermissions } from "@/features/members/hooks/use-permissions";
 import { PlusIcon } from "lucide-react";
 import { useFormatDate } from "@/features/auth/hooks/use-preferences";
 
 interface ProjectsClientProps {
-    projects: {
-        documents: Project[];
-        total: number;
-    };
     workspaceId: string;
 }
 
-export const ProjectsClient = ({ projects, workspaceId }: ProjectsClientProps) => {
+export const ProjectsClient = ({ workspaceId }: ProjectsClientProps) => {
+    const { data, isLoading } = useGetProjects({ workspaceId });
+    const projects = { documents: (data?.documents ?? []) as Project[] };
     const formatDate = useFormatDate();
     const { open } = useCreateProjectModal();
     const { canEditWork } = usePermissions({ workspaceId });
@@ -38,7 +38,9 @@ export const ProjectsClient = ({ projects, workspaceId }: ProjectsClientProps) =
                 )}
             </div>
 
-            {projects.documents.length === 0 ? (
+            {isLoading ? (
+                <CardListSkeleton />
+            ) : projects.documents.length === 0 ? (
                 <NoProjectsState canCreate={canEditWork} onCreate={() => open()} />
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
