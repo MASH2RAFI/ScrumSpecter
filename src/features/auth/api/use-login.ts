@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { client } from "@/lib/rpc";
 import { clearPrimed, primeRequests } from "@/lib/batch-fetch";
+import { SERVER_DOWN_MESSAGE } from "@/lib/server-status";
 import { clearPersistedCache } from "@/lib/query-cache";
 import { homeRequestUrls, type HomePreferences } from "@/features/workspaces/home-requests";
 
@@ -19,7 +20,7 @@ export const useLogin = (next?: string | null) => {
     return useMutation<ResponseType, Error, RequestType>({
         mutationFn: async ({ json }) => {
             // A server that is down, or no answer at all, is not "Login failed"
-            const down = "Can't reach the server right now. Try again shortly.";
+            const down = SERVER_DOWN_MESSAGE;
             const response = await client.api.auth.login["$post"]({ json }).catch(() => { throw new Error(down); });
             if (response.status >= 500) throw new Error(down);
             if (!response.ok) {

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { client } from "@/lib/rpc";
+import { SERVER_DOWN_MESSAGE } from "@/lib/server-status";
 import { clearPersistedCache } from "@/lib/query-cache";
 
 type ResponseType = InferResponseType<typeof client.api.auth.register["$post"]>;
@@ -15,7 +16,9 @@ export const useRegister = (next?: string | null) => {
 
     return useMutation<ResponseType, Error, RequestType>({
         mutationFn: async ({ json }) => {
-            const response = await client.api.auth.register["$post"]({ json });
+            // A server that is down, or no answer at all, is not "Registration failed"
+            const response = await client.api.auth.register["$post"]({ json }).catch(() => { throw new Error(SERVER_DOWN_MESSAGE); });
+            if (response.status >= 500) throw new Error(SERVER_DOWN_MESSAGE);
             if (!response.ok) {
                 const body = await response.json().catch(() => ({})) as { error?: string };
                 throw new Error(body.error === "Invalid credentials" ? "Wrong email or password" : body.error ?? "Registration failed");

@@ -42,10 +42,13 @@ const useAccountMutation = <Input, Output>(
     success: string | ((output: Output) => string) | null,
     // Replaces the usual refetch of the account when the response already holds what changed
     after?: (output: Output, queryClient: QueryClient) => void,
+    // Mutations with the same scope run one after another, in the order they were made
+    scope?: string,
 ) => {
     const queryClient = useQueryClient();
     return useMutation<Output, Error, Input>({
         mutationFn: async (input) => unwrap<Output>(await request(input)),
+        scope: scope ? { id: scope } : undefined,
         onSuccess: (output) => {
             if (success) toast.success(typeof success === "string" ? success : success(output));
             if (after) return after(output, queryClient);
@@ -83,7 +86,9 @@ export const useUpdatePreferences = ({ silent = false } = {}) =>
             // change back for a moment (the last reply to arrive holds everything)
             if (queryClient.isMutating() > 1) return;
             queryClient.setQueryData<{ preferences: UserPreferences } | null>(["current"], (current) => current && { ...current, preferences });
-        } : undefined);
+        } : undefined,
+        // Quick clicks send several saves; side by side they can finish out of order and the older one wins
+        "preferences");
 
 export const useDeleteAccount = () =>
     useMutation<unknown, Error, { confirmEmail: string; password?: string }>({
