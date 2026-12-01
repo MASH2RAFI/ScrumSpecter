@@ -164,13 +164,16 @@ test("project eyes: a quick second click is not undone by the first save's reply
     await page.route("**/api/account/preferences", async (route) => {
         if (route.request().method() !== "PATCH") return route.continue();
         const delay = ++saves === 1 ? 1_000 : 3_000;
+        // The second save also reaches the server late (a slow machine): saves go one at a time, so the check after
+        // the first one must not put the older settings back from a server that doesn't hold the second yet
+        if (saves === 2) await new Promise((resolve) => setTimeout(resolve, 1_500));
         const response = await route.fetch();
         await new Promise((resolve) => setTimeout(resolve, delay));
         // (the test may be over by now: a closed page can't be answered)
         await route.fulfill({ response }).catch(() => undefined);
     });
     await page.getByRole("button", { name: "Hide Alpha from Routines" }).click();
-    // (the first save reaches the server before the second, whose reply then holds both)
+    // (the saves go one at a time: the second one's reply holds both)
     await page.waitForTimeout(300);
     await page.getByRole("button", { name: "Hide Beta from Routines" }).click();
     // The first reply has arrived (1 s), the second has not (3 s): Beta stays hidden

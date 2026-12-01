@@ -87,11 +87,14 @@ test("New workspace sits at the bottom of the workspace dropdown", async () => {
     // Below the workspaces, centred
     const option = (await list.getByRole("option").last().boundingBox())!;
     const button = page.getByRole("button", { name: "New workspace" });
-    const box = (await button.boundingBox())!;
+    expect((await button.boundingBox())!.y).toBeGreaterThan(option.y);
+    // Measured again until it settles: while the list is still opening (slow on CI) its edges are mid-animation.
     // The middle of the space inside the list: a scrollbar (shown on some systems, as on CI) takes room from the right
-    const middle = await list.evaluate((element) => element.getBoundingClientRect().x + element.clientLeft + element.clientWidth / 2);
-    expect(box.y).toBeGreaterThan(option.y);
-    expect(Math.abs(box.x + box.width / 2 - middle)).toBeLessThan(4);
+    await expect.poll(async () => {
+        const box = (await button.boundingBox())!;
+        const middle = await list.evaluate((element) => element.getBoundingClientRect().x + element.clientLeft + element.clientWidth / 2);
+        return Math.abs(box.x + box.width / 2 - middle);
+    }).toBeLessThan(4);
     await button.click();
     await expect(list).toBeHidden();
     await expect(page.getByRole("dialog").getByPlaceholder("Enter workspace name")).toBeVisible();

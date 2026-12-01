@@ -75,7 +75,9 @@ const compareVersions = async (queryClient: QueryClient) => {
     // First visit (or an older cache shape): nothing to compare with
     if (!seen?.workspaces) return;
 
-    if (seen.user !== latest.user) {
+    // Not while a save of ours is still on its way (saves go one at a time): the server may not hold the
+    // later ones yet, and the refetch would put the older settings back on screen. Each save's reply brings the stored result.
+    if (seen.user !== latest.user && queryClient.isMutating() === 0) {
         await queryClient.invalidateQueries({ queryKey: ["current"] });
     }
     if (seen.notifications !== latest.notifications) {
