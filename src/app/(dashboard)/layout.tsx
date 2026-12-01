@@ -3,6 +3,7 @@ import { DashboardShell } from "@/components/dashboard-shell";
 import { DashboardSkeleton } from "@/components/page-skeletons";
 import { PrefetchOnIdle } from "@/components/lazy-parts";
 import { OfflineSupport } from "@/components/offline-support";
+import { WarmPages } from "@/components/warm-pages";
 import {
     CreateProjectModal, CreateTaskModal, CreateWorkspaceWithProjectModal, EditProjectModal, EditTaskModal,
     NotificationSettingsModal, RoutineModal, TaskPanel, WorkspacePanelModal,
@@ -31,6 +32,7 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
             <PreferencesSync />
             <PrefetchOnIdle />
             <OfflineSupport />
+            <WarmPages />
             <DashboardShell>{children}</DashboardShell>
         </div>
         </AccountMotion>

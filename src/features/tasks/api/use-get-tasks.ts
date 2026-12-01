@@ -100,6 +100,24 @@ export const taskFacetsKey = (props: Omit<UseGetTasksProps, "enabled">) =>
 export const TIME_DEPENDENT_STALE_MS = 5 * 60_000;
 const timeDependent = { staleTime: TIME_DEPENDENT_STALE_MS, refetchOnWindowFocus: true } as const;
 
+// Also used to load a page's data ahead of time (features/workspaces/hooks/use-warm-pages.ts)
+export const fetchTasks = async (query: ReturnType<typeof listQuery>) => {
+    const response = await client.api.tasks.$get({ query });
+    if (!response.ok) {
+        throw new ApiError("Failed to fetch tasks", response.status);
+    }
+    const { data } = await response.json();
+    return data;
+};
+
+export const fetchTaskFacets = async (query: ReturnType<typeof listQuery>) => {
+    const response = await client.api.tasks.facets.$get({ query });
+    if (!response.ok) {
+        throw new ApiError("Failed to fetch the filter counts", response.status);
+    }
+    return (await response.json()).data;
+};
+
 export const useGetTasks = ({ enabled = true, ...props }: UseGetTasksProps) => {
     const query = listQuery(props);
     const { workspaceId, ids } = props;
@@ -112,14 +130,7 @@ export const useGetTasks = ({ enabled = true, ...props }: UseGetTasksProps) => {
         // another workspace's tasks
         placeholderData: (previous, previousQuery) =>
             previousQuery?.queryKey[1] === workspaceId ? keepPreviousData(previous) : undefined,
-        queryFn: async () => {
-            const response = await client.api.tasks.$get({ query });
-            if (!response.ok) {
-                throw new ApiError("Failed to fetch tasks", response.status);
-            }
-            const { data } = await response.json();
-            return data;
-        },
+        queryFn: () => fetchTasks(query),
     });
 };
 
@@ -130,13 +141,7 @@ export const useGetTaskFacets = ({ enabled = true, ...props }: UseGetTasksProps)
         queryKey: taskFacetsKey(props),
         enabled: Boolean(props.workspaceId) && enabled,
         placeholderData: keepPreviousData,
-        queryFn: async () => {
-            const response = await client.api.tasks.facets.$get({ query });
-            if (!response.ok) {
-                throw new ApiError("Failed to fetch the filter counts", response.status);
-            }
-            return (await response.json()).data;
-        },
+        queryFn: () => fetchTaskFacets(query),
     });
 };
 

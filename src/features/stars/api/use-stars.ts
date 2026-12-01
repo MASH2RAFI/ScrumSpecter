@@ -8,14 +8,16 @@ import { useAppQuery } from "@/lib/use-app-query";
 export type StarItem = { taskId: string } | { routineId: string };
 type StarIds = { taskIds: string[]; routineIds: string[] };
 
+export const fetchStarIds = async (workspaceId: string) => {
+    const response = await client.api.stars.ids.$get({ query: { workspaceId } });
+    if (!response.ok) throw new ApiError("Failed to fetch stars", response.status);
+    return (await response.json()).data as StarIds;
+};
+
 export const useGetStarIds = (workspaceId: string) => useAppQuery({
     queryKey: ["stars", workspaceId],
     enabled: Boolean(workspaceId),
-    queryFn: async () => {
-        const response = await client.api.stars.ids.$get({ query: { workspaceId } });
-        if (!response.ok) throw new ApiError("Failed to fetch stars", response.status);
-        return (await response.json()).data as StarIds;
-    },
+    queryFn: () => fetchStarIds(workspaceId),
 });
 
 // Optimistic: the star fills at once and rolls back with a toast if the server says no

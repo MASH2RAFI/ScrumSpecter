@@ -1,6 +1,6 @@
 // ScrumSpecter service worker. Two jobs:
 // 1. Shows task reminders sent with Web Push, even when no ScrumSpecter tab is open, and opens the task when one is clicked.
-// 2. Keeps the app's code files and the pages that were visited on this device, so a repeat visit starts from the device and
+// 2. Keeps the app's code files and the pages that were visited on this device (and, once a workspace is open, its other sidebar pages), so a repeat visit starts from the device and
 //    the app opens, showing the data saved in the browser (src/lib/query-cache.ts), with no connection. View only: the API
 //    is never touched here, and signing out deletes all of it (src/lib/offline.ts).
 
@@ -80,6 +80,34 @@ const networkFirst = async (request, url) => {
     if (!cached) return fresh.catch(offlinePage);
     return Promise.race([fresh, new Promise((resolve) => setTimeout(() => resolve(cached), SLOW_NETWORK_MS))]).catch(() => cached);
 };
+
+// Pages the app asks to have kept before they are opened (src/components/warm-pages.tsx), with the code files each one starts
+// with, so they open from the device too. Only app pages of this site; a page already kept in the last day is left alone.
+const WARM_AGAIN_MS = 24 * 60 * 60 * 1000;
+const warm = async (paths) => {
+    const cache = await caches.open(CACHE);
+    for (const path of paths) {
+        if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") || !isAppPage(path)) continue;
+        const key = self.location.origin + path;
+        const kept = await cache.match(key);
+        if (kept && Date.now() - Date.parse(kept.headers.get("date") ?? "") < WARM_AGAIN_MS) continue;
+        try {
+            // A redirect (signed out) is not a page to keep
+            const response = await fetch(key, { credentials: "same-origin", redirect: "manual" });
+            if (!response.ok || !(response.headers.get("content-type") || "").includes("text/html")) continue;
+            await cache.put(key, response.clone());
+            const files = new Set((await response.text()).match(/\/_next\/static\/[^"'\\\s)]+\.(?:js|css)/g) ?? []);
+            for (const file of files) await cacheFirst(new Request(self.location.origin + file)).catch(() => {});
+            await trim(cache);
+        } catch {
+            // No connection or a server error: the page is kept when it is opened
+        }
+    }
+};
+
+self.addEventListener("message", (event) => {
+    if (event.data?.type === "warm" && Array.isArray(event.data.paths)) event.waitUntil(warm(event.data.paths.slice(0, 10)));
+});
 
 self.addEventListener("fetch", (event) => {
     const { request } = event;
